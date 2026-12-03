@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Cores de viagem: azul (céu/mar) e laranja (pôr do sol) -->
+    <color name="azul">#1565C0</color>
+    <color name="azul_escuro">#0D47A1</color>
+    <color name="azul_claro">#E3F2FD</color>
+    <color name="laranja">#FB8C00</color>
+    <color name="laranja_escuro">#E65100</color>
+    <color name="fundo">#F4F8FC</color>
+    <color name="texto_principal">#1B2733</color>
+    <color name="texto_secundario">#5F6B7A</color>
+    <color name="branco">#FFFFFF</color>
+    <color name="vermelho">#C62828</color>
+</resources>

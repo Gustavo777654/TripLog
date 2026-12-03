@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pastas que o FileProvider pode compartilhar com o app da câmera -->
+<paths>
+    <external-files-path name="arquivos_externos" path="." />
+    <files-path name="arquivos_internos" path="." />
+</paths>

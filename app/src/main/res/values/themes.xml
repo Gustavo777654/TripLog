@@ -1,0 +1,12 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Tema do app: Material Design 3 claro, sem barra padrão (usamos MaterialToolbar nos layouts) -->
+    <style name="Theme.TripLog" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">@color/azul</item>
+        <item name="colorOnPrimary">@color/branco</item>
+        <item name="colorPrimaryContainer">@color/azul_claro</item>
+        <item name="colorSecondary">@color/laranja</item>
+        <item name="colorOnSecondary">@color/branco</item>
+        <item name="android:statusBarColor">@color/azul_escuro</item>
+        <item name="android:windowBackground">@color/fundo</item>
+    </style>
+</resources>
