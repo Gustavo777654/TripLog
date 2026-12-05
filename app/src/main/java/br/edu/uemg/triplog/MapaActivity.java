@@ -4,6 +4,7 @@ import android.graphics.Color;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.TextView;
+import org.osmdroid.config.IConfigurationProvider;
 
 import androidx.appcompat.app.AppCompatActivity;
 
@@ -44,7 +45,7 @@ public class MapaActivity extends AppCompatActivity {
 
         // Configuração recomendada do osmdroid (antes de criar o mapa):
         // guarda o cache dos mapas na pasta do app e identifica o app para o servidor de mapas
-        Configuration config = Configuration.getInstance();
+        IConfigurationProvider config = Configuration.getInstance();
         config.load(getApplicationContext(),
                 getSharedPreferences("osmdroid", MODE_PRIVATE));
         config.setUserAgentValue(getPackageName());

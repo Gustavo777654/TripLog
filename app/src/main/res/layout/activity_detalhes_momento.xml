@@ -122,6 +122,17 @@
                         app:iconTint="@color/azul" />
 
                     <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnBussola"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="Apontar direção (Bússola)"
+                        android:visibility="gone"
+                        app:icon="@drawable/ic_seta_bussola"
+                        app:iconTint="@color/laranja_escuro" />
+
+                    <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnAudio"
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="match_parent"

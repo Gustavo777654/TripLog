@@ -31,7 +31,7 @@ public class DetalhesMomentoActivity extends AppCompatActivity {
 
     private TextView txtTitulo, txtDataHora, txtTexto, txtLocal, txtDirecao, txtClima;
     private ImageView imgFoto;
-    private MaterialButton btnEditar, btnExcluir, btnMapa, btnAudio;
+    private MaterialButton btnEditar, btnExcluir, btnMapa, btnBussola, btnAudio;
     private MaterialToolbar toolbar;
 
     private TripLogDAO dao;
@@ -58,6 +58,7 @@ public class DetalhesMomentoActivity extends AppCompatActivity {
         btnEditar = findViewById(R.id.btnEditar);
         btnExcluir = findViewById(R.id.btnExcluir);
         btnMapa = findViewById(R.id.btnMapa);
+        btnBussola = findViewById(R.id.btnBussola);
         btnAudio = findViewById(R.id.btnAudio);
 
         toolbar.setNavigationOnClickListener(v -> finish());
@@ -90,6 +91,15 @@ public class DetalhesMomentoActivity extends AppCompatActivity {
 
         btnMapa.setOnClickListener(v -> abrirNoMapa());
         btnAudio.setOnClickListener(v -> alternarAudio());
+        btnBussola = findViewById(R.id.btnBussola);
+        btnBussola.setOnClickListener(v -> {
+            if (momento == null || momento.getLatitude() == null || momento.getLongitude() == null) return;
+            Intent intent = new Intent(this, BussolaActivity.class);
+            intent.putExtra("latitude", momento.getLatitude());
+            intent.putExtra("longitude", momento.getLongitude());
+            intent.putExtra("titulo", momento.getTitulo());
+            startActivity(intent);
+        });
     }
 
     @Override
@@ -136,6 +146,7 @@ public class DetalhesMomentoActivity extends AppCompatActivity {
             txtLocal.setText("📍 Local: não registrado");
         }
         btnMapa.setVisibility(temGps ? View.VISIBLE : View.GONE);
+        btnBussola.setVisibility(temGps ? View.VISIBLE : View.GONE);
 
         // Nota de voz
         btnAudio.setVisibility(momento.getAudioCaminho() != null ? View.VISIBLE : View.GONE);

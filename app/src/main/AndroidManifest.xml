@@ -60,6 +60,11 @@
         <!-- Mapa da viagem (osmdroid) -->
         <activity android:name=".MapaActivity" android:exported="false" />
 
+        <activity
+            android:name=".BussolaActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
         <!-- Compartilha o arquivo da foto com o app da câmera -->
         <provider
             android:name="androidx.core.content.FileProvider"
