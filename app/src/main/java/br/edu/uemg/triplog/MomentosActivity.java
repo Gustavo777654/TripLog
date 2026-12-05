@@ -21,6 +21,9 @@ import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 
+import org.json.JSONObject;
+
+import java.net.URLEncoder;
 import java.util.List;
 
 import br.edu.uemg.triplog.Adapter.MomentoAdapter;
@@ -76,6 +79,21 @@ public class MomentosActivity extends AppCompatActivity {
                 + Util.formatarPeriodo(viagem.getDataInicio(), viagem.getDataFim()));
         toolbar.setNavigationOnClickListener(v -> finish());
 
+        // Menu da barra azul: resumo do destino (Wikipédia) e calculadora de câmbio
+        toolbar.inflateMenu(R.menu.menu_momentos);
+        toolbar.setOnMenuItemClickListener(item -> {
+            if (item.getItemId() == R.id.action_destino) {
+                mostrarSobreDestino();
+                return true;
+            } else if (item.getItemId() == R.id.action_cambio) {
+                Intent intent = new Intent(MomentosActivity.this, ConversorActivity.class);
+                intent.putExtra("viagem_id", viagem.getId());
+                startActivity(intent);
+                return true;
+            }
+            return false;
+        });
+
         listaMomentos.setEmptyView(txtVazio);
         registerForContextMenu(listaMomentos);
 
@@ -128,6 +146,54 @@ public class MomentosActivity extends AppCompatActivity {
         adapter = new MomentoAdapter(this, momentos);
         listaMomentos.setAdapter(adapter);
         atualizarResumo();
+    }
+
+    /**
+     * Mostra um resumo do destino buscado na API da Wikipédia em português.
+     * Rede em Thread; a janela abre com "Buscando..." e é atualizada quando a resposta chega.
+     */
+    private void mostrarSobreDestino() {
+        // "Rio de Janeiro, RJ" -> pesquisa só "Rio de Janeiro"
+        final String cidade = viagem.getDestino().split(",")[0].trim();
+
+        if (!Util.temInternet(this)) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Sem internet")
+                    .setMessage("Conecte-se ao Wi-Fi ou aos dados móveis para ver o resumo de " + cidade + ".")
+                    .setPositiveButton("OK", null)
+                    .show();
+            return;
+        }
+
+        final AlertDialog janela = new AlertDialog.Builder(this)
+                .setTitle("Sobre " + cidade)
+                .setMessage("Buscando na Wikipédia...")
+                .setPositiveButton("Fechar", null)
+                .show();
+
+        new Thread(() -> {
+            String texto;
+            try {
+                String titulo = URLEncoder.encode(cidade.replace(' ', '_'), "UTF-8");
+                String json = Http.get("https://pt.wikipedia.org/api/rest_v1/page/summary/" + titulo);
+                String resumo = new JSONObject(json).optString("extract", "");
+                texto = resumo.isEmpty() ? "A Wikipédia não tem um resumo para este destino." : resumo;
+            } catch (java.io.IOException e) {
+                if ("HTTP 404".equals(e.getMessage())) {
+                    texto = "Não encontrei \"" + cidade + "\" na Wikipédia. Tente editar o destino com o nome da cidade.";
+                } else {
+                    texto = "Não foi possível buscar agora. Verifique a internet e tente de novo.";
+                }
+            } catch (Exception e) {
+                texto = "A resposta da Wikipédia veio em um formato inesperado.";
+            }
+            final String mensagem = texto;
+            runOnUiThread(() -> {
+                if (!isFinishing() && !isDestroyed() && janela.isShowing()) {
+                    janela.setMessage(mensagem);
+                }
+            });
+        }).start();
     }
 
     /** Faixa azul: total de momentos, quantos têm GPS e a distância percorrida entre eles. */

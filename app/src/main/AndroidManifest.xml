@@ -7,7 +7,7 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <!-- Permissões normais: concedidas na instalação (mapa e, depois, clima/Wikipédia) -->
+    <!-- Permissões normais: concedidas na instalação (mapa, clima, Wikipédia e câmbio) -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
@@ -64,6 +64,9 @@
             android:name=".BussolaActivity"
             android:exported="false"
             android:screenOrientation="portrait" />
+
+        <!-- Calculadora de câmbio e gastos (AwesomeAPI) -->
+        <activity android:name=".ConversorActivity" android:exported="false" />
 
         <!-- Compartilha o arquivo da foto com o app da câmera -->
         <provider

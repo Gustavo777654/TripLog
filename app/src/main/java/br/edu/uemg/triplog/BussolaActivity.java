@@ -6,11 +6,13 @@ import android.content.pm.PackageManager;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
+import android.hardware.GeomagneticField;
 import android.hardware.SensorManager;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
 import android.os.Bundle;
+import android.widget.ProgressBar;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.TextView;
@@ -29,8 +31,11 @@ public class BussolaActivity extends AppCompatActivity implements SensorEventLis
     private TextView txtDistancia;
     private TextView txtAzimute;
     private TextView txtStatusSensor;
+    private TextView txtGiroscopio;
+    private ProgressBar progressGiro;
 
     private SensorManager sensorManager;
+    private Sensor gyroscopeSensor;     // giroscópio de verdade (velocidade de giro)
     private Sensor rotationSensor;
     private Sensor accelerometerSensor;
     private Sensor magnetometerSensor;
@@ -43,6 +48,10 @@ public class BussolaActivity extends AppCompatActivity implements SensorEventLis
     private LocationManager locationManager;
     private Location localDestino;
     private Location localAtual;
+
+    // O sensor aponta para o norte MAGNÉTICO; o GPS calcula direções pelo norte VERDADEIRO.
+    // A diferença (declinação) é de cerca de -22° em Minas Gerais e precisa ser corrigida.
+    private float declinacao = 0f;
 
     private float azimuteSuavizado = 0f;
     private boolean primeiroLeitura = true;
@@ -58,6 +67,8 @@ public class BussolaActivity extends AppCompatActivity implements SensorEventLis
         txtDistancia = findViewById(R.id.txtDistanciaBussola);
         txtAzimute = findViewById(R.id.txtAzimuteBussola);
         txtStatusSensor = findViewById(R.id.txtStatusSensor);
+        txtGiroscopio = findViewById(R.id.txtGiroscopio);
+        progressGiro = findViewById(R.id.progressGiro);
 
         btnVoltar.setOnClickListener(v -> finish());
 
@@ -80,8 +91,13 @@ public class BussolaActivity extends AppCompatActivity implements SensorEventLis
         localDestino.setLatitude(lat);
         localDestino.setLongitude(lon);
 
+        // Declinação magnética do local (varia pouco, então calculamos uma vez só)
+        declinacao = new GeomagneticField((float) lat, (float) lon, 0f,
+                System.currentTimeMillis()).getDeclination();
+
         sensorManager = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
         if (sensorManager != null) {
+            gyroscopeSensor = sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
             rotationSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
             if (rotationSensor == null) {
                 accelerometerSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
@@ -116,9 +132,16 @@ public class BussolaActivity extends AppCompatActivity implements SensorEventLis
             return;
         }
 
+        // Giroscópio: mede o quanto o celular está girando (°/s) - mostrado na barra laranja
+        if (gyroscopeSensor != null) {
+            sensorManager.registerListener(this, gyroscopeSensor, SensorManager.SENSOR_DELAY_UI);
+        } else {
+            txtGiroscopio.setText("Giroscópio indisponível neste aparelho.");
+        }
+
         if (rotationSensor != null) {
             sensorManager.registerListener(this, rotationSensor, SensorManager.SENSOR_DELAY_UI);
-            txtStatusSensor.setText("Sensor ativo: Giroscópio + Bússola (Rotation Vector)");
+            txtStatusSensor.setText("Bússola: sensor de rotação (funde giroscópio, acelerômetro e magnetômetro)");
         } else if (accelerometerSensor != null && magnetometerSensor != null) {
             sensorManager.registerListener(this, accelerometerSensor, SensorManager.SENSOR_DELAY_UI);
             sensorManager.registerListener(this, magnetometerSensor, SensorManager.SENSOR_DELAY_UI);
@@ -137,17 +160,25 @@ public class BussolaActivity extends AppCompatActivity implements SensorEventLis
             return;
         }
 
-        // Usa a última localização conhecida apenas se tiver menos de 2 minutos e boa precisão
-        Location ultimaGps = locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER);
-        if (ultimaGps != null && (System.currentTimeMillis() - ultimaGps.getTime()) < 120_000) {
-            atualizarLocalAtual(ultimaGps);
-        }
+        try {
+            // Usa a última localização conhecida apenas se tiver menos de 2 minutos
+            Location ultimaGps = locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER);
+            if (ultimaGps != null && (System.currentTimeMillis() - ultimaGps.getTime()) < 120_000) {
+                atualizarLocalAtual(ultimaGps);
+            }
 
-        if (locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-            locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 1, this);
+            if (locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 1, this);
+            }
+        } catch (SecurityException e) {
+            // Usuário liberou só a localização APROXIMADA: o GPS exige a precisa. Segue pela rede.
         }
-        if (locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
-            locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 3000, 5, this);
+        try {
+            if (locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
+                locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 3000, 5, this);
+            }
+        } catch (SecurityException e) {
+            txtDistancia.setText("Sem permissão de localização");
         }
     }
 
@@ -173,6 +204,16 @@ public class BussolaActivity extends AppCompatActivity implements SensorEventLis
 
     @Override
     public void onSensorChanged(SensorEvent event) {
+        // Giroscópio: velocidade angular nos 3 eixos, em radianos por segundo
+        if (event.sensor.getType() == Sensor.TYPE_GYROSCOPE) {
+            float x = event.values[0], y = event.values[1], z = event.values[2];
+            float grausPorSegundo = (float) Math.toDegrees(Math.sqrt(x * x + y * y + z * z));
+            txtGiroscopio.setText(String.format(Locale.getDefault(),
+                    "Giroscópio (giro do celular): %.0f °/s", grausPorSegundo));
+            progressGiro.setProgress(Math.min(100, (int) (grausPorSegundo / 2f)));  // 200 °/s = barra cheia
+            return;
+        }
+
         float azimuteBruto = -1f;
 
         if (event.sensor.getType() == Sensor.TYPE_ROTATION_VECTOR) {
@@ -217,25 +258,25 @@ public class BussolaActivity extends AppCompatActivity implements SensorEventLis
             azimuteSuavizado = (azimuteSuavizado + 0.2f * diff + 360f) % 360f;
         }
 
-        String pontoCardeal = obterPontoCardeal(azimuteSuavizado);
-        txtAzimute.setText(String.format(Locale.getDefault(), "Bússola: %.0f° (%s)", azimuteSuavizado, pontoCardeal));
+        // Azimute em relação ao norte VERDADEIRO = magnético + declinação
+        float azimuteVerdadeiro = (azimuteSuavizado + declinacao + 360f) % 360f;
+        String pontoCardeal = obterPontoCardeal(azimuteVerdadeiro);
+        txtAzimute.setText(String.format(Locale.getDefault(), "Bússola: %.0f° (%s)", azimuteVerdadeiro, pontoCardeal));
 
         float rotacaoSeta;
         if (localAtual != null) {
             float bearing = localAtual.bearingTo(localDestino);
             bearing = (bearing + 360f) % 360f;
-            rotacaoSeta = (bearing - azimuteSuavizado + 360f) % 360f;
+            rotacaoSeta = (bearing - azimuteVerdadeiro + 360f) % 360f;
         } else {
-            rotacaoSeta = (360f - azimuteSuavizado) % 360f;
+            rotacaoSeta = (360f - azimuteVerdadeiro) % 360f;
         }
 
         imgSeta.setRotation(rotacaoSeta);
     }
 
     private String obterPontoCardeal(float graus) {
-        String[] direcoes = {"N", "NE", "L", "SE", "S", "SO", "O", "NO"};
-        int indice = Math.round(graus / 45f) % 8;
-        return direcoes[indice];
+        return Util.cardeal(graus);
     }
 
     @Override
@@ -247,4 +288,15 @@ public class BussolaActivity extends AppCompatActivity implements SensorEventLis
     public void onLocationChanged(@NonNull Location location) {
         atualizarLocalAtual(location);
     }
+
+    // Em Androids anteriores ao 11, estes 3 métodos PRECISAM existir, senão o app fecha
+    // (AbstractMethodError) quando o GPS é ligado/desligado.
+    @Override
+    public void onStatusChanged(String provider, int status, Bundle extras) { }
+
+    @Override
+    public void onProviderEnabled(@NonNull String provider) { }
+
+    @Override
+    public void onProviderDisabled(@NonNull String provider) { }
 }

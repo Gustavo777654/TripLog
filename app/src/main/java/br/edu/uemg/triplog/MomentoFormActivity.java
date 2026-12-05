@@ -6,6 +6,11 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
+import android.hardware.GeomagneticField;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import android.location.Address;
 import android.location.Geocoder;
 import android.location.Location;
@@ -45,6 +50,8 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Locale;
 
+import org.json.JSONObject;
+
 import br.edu.uemg.triplog.DAO.TripLogDAO;
 import br.edu.uemg.triplog.Model.MomentoModel;
 
@@ -67,7 +74,10 @@ public class MomentoFormActivity extends AppCompatActivity implements LocationLi
 
     // Componentes da tela
     private TextInputEditText edtTitulo, edtTexto;
-    private TextView txtDataHora, txtLocalizacao, txtAudio;
+    private TextView txtDataHora, txtLocalizacao, txtAudio, txtClima;
+    private TextView txtDirecaoAgora, txtGiroscopio, txtDirecaoSalva;
+    private MaterialButton btnDirecao;
+    private ProgressBar progressGiro;
     private ImageView imgFoto;
     private ProgressBar progressVolume;
     private MaterialButton btnSalvar, btnLocalizar, btnFoto, btnGravar, btnOuvir;
@@ -81,6 +91,53 @@ public class MomentoFormActivity extends AppCompatActivity implements LocationLi
     private boolean salvou = false;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
+
+    // --- Bússola e giroscópio (SensorManager) ---
+    private SensorManager sensorManager;
+    private Sensor sensorRotacao;       // bússola (rotation vector)
+    private Sensor sensorGiroscopio;    // giroscópio
+    private float azimuteMagnetico = 0f;
+    private boolean temAzimute = false;
+    private float declinacao = 0f;      // correção do norte magnético para o verdadeiro
+
+    private final SensorEventListener ouvinteSensores = new SensorEventListener() {
+        @Override
+        public void onSensorChanged(SensorEvent event) {
+            if (event.sensor.getType() == Sensor.TYPE_ROTATION_VECTOR) {
+                float[] matriz = new float[9];
+                float[] orientacao = new float[3];
+                SensorManager.getRotationMatrixFromVector(matriz, event.values);
+                SensorManager.getOrientation(matriz, orientacao);
+                float azimute = (float) Math.toDegrees(orientacao[0]);
+                azimute = (azimute + 360f) % 360f;
+
+                if (!temAzimute) {
+                    azimuteMagnetico = azimute;
+                    temAzimute = true;
+                } else {
+                    // suaviza o tremor da leitura, cuidando da virada 359° -> 0°
+                    float dif = azimute - azimuteMagnetico;
+                    if (dif > 180f) dif -= 360f;
+                    if (dif < -180f) dif += 360f;
+                    azimuteMagnetico = (azimuteMagnetico + 0.2f * dif + 360f) % 360f;
+                }
+                float graus = azimuteVerdadeiro();
+                txtDirecaoAgora.setText(String.format(Locale.getDefault(),
+                        "🧭 Apontando para %.0f° (%s)", graus, Util.cardeal(graus)));
+
+            } else if (event.sensor.getType() == Sensor.TYPE_GYROSCOPE) {
+                // Giroscópio: velocidade de giro nos 3 eixos (rad/s) -> graus por segundo
+                float x = event.values[0], y = event.values[1], z = event.values[2];
+                float grausPorSegundo = (float) Math.toDegrees(Math.sqrt(x * x + y * y + z * z));
+                txtGiroscopio.setText(String.format(Locale.getDefault(),
+                        "Giroscópio (giro do celular): %.0f °/s", grausPorSegundo));
+                progressGiro.setProgress(Math.min(100, (int) (grausPorSegundo / 2f)));
+            }
+        }
+
+        @Override
+        public void onAccuracyChanged(Sensor sensor, int accuracy) { }
+    };
 
     // --- GPS ---
     private LocationManager locationManager;
@@ -148,6 +205,16 @@ public class MomentoFormActivity extends AppCompatActivity implements LocationLi
         btnFoto = findViewById(R.id.btnFoto);
         btnGravar = findViewById(R.id.btnGravar);
         btnOuvir = findViewById(R.id.btnOuvir);
+        txtClima = findViewById(R.id.txtClima);
+        txtDirecaoAgora = findViewById(R.id.txtDirecaoAgora);
+        txtGiroscopio = findViewById(R.id.txtGiroscopio);
+        txtDirecaoSalva = findViewById(R.id.txtDirecaoSalva);
+        progressGiro = findViewById(R.id.progressGiro);
+        btnDirecao = findViewById(R.id.btnDirecao);
+
+        sensorManager = (SensorManager) getSystemService(SENSOR_SERVICE);
+        sensorRotacao = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
+        sensorGiroscopio = sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
 
         toolbar.setNavigationOnClickListener(v -> finish());
 
@@ -206,10 +273,14 @@ public class MomentoFormActivity extends AppCompatActivity implements LocationLi
             }
         });
 
+        btnDirecao.setOnClickListener(v -> registrarDirecao());
         btnOuvir.setOnClickListener(v -> alternarReproducao());
         btnSalvar.setOnClickListener(v -> salvar());
 
+        atualizarDeclinacao();
         atualizarTextoLocal();
+        atualizarTextoClima();
+        atualizarTextoDirecao();
         mostrarFoto();
         atualizarAudio();
     }
@@ -391,8 +462,10 @@ public class MomentoFormActivity extends AppCompatActivity implements LocationLi
         momento.setLatitude(lat);
         momento.setLongitude(lon);
         momento.setEndereco(null);
+        atualizarDeclinacao();
         atualizarTextoLocal();
         txtLocalizacao.append("\nBuscando endereço...");
+        buscarClima(lat, lon);   // com a posição em mãos, busca o clima na internet
 
         // Geocoder usa a internet e demora: nunca na thread principal (travaria a tela)
         new Thread(() -> {
@@ -430,6 +503,109 @@ public class MomentoFormActivity extends AppCompatActivity implements LocationLi
         } else {
             txtLocalizacao.setText("Nenhuma localização registrada.");
             btnLocalizar.setText("Obter localização");
+        }
+    }
+
+    // =====================================================================
+    //  INTERNET: CLIMA (Open-Meteo, sem chave de API)
+    // =====================================================================
+
+    private void atualizarTextoClima() {
+        if (momento.getClima() != null) {
+            txtClima.setText("⛅ " + momento.getClima());
+            txtClima.setVisibility(View.VISIBLE);
+        } else {
+            txtClima.setVisibility(View.GONE);
+        }
+    }
+
+    /**
+     * Busca o clima atual do local na API gratuita Open-Meteo e guarda o texto no momento.
+     * A rede roda em uma Thread (nunca na principal). Sem internet: mensagem clara.
+     */
+    private void buscarClima(final double lat, final double lon) {
+        txtClima.setVisibility(View.VISIBLE);
+        if (!Util.temInternet(this)) {
+            txtClima.setText("⛅ Sem conexão com a internet: o clima não foi buscado. "
+                    + "Conecte-se e toque em \"Atualizar localização\".");
+            return;
+        }
+        txtClima.setText("⛅ Buscando o clima...");
+
+        // Unidade escolhida pelo usuário (SharedPreferences): C ou F
+        final boolean fahrenheit = "F".equals(Util.getUnidadeTemp(this));
+        final String url = String.format(Locale.US,
+                "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f"
+                        + "&current=temperature_2m,weather_code,wind_speed_10m&timezone=auto%s",
+                lat, lon, fahrenheit ? "&temperature_unit=fahrenheit" : "");
+
+        new Thread(() -> {
+            String resultado = null;
+            try {
+                String json = Http.get(url);
+                JSONObject atual = new JSONObject(json).getJSONObject("current");
+                double temperatura = atual.getDouble("temperature_2m");
+                int codigo = atual.getInt("weather_code");
+                double vento = atual.getDouble("wind_speed_10m");
+                resultado = String.format(new Locale("pt", "BR"), "%.1f %s  •  %s  •  vento %.0f km/h",
+                        temperatura, fahrenheit ? "°F" : "°C", Util.descricaoClima(codigo), vento);
+            } catch (Exception e) {
+                // sem sinal, servidor fora do ar ou resposta inesperada
+            }
+            final String clima = resultado;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (clima != null) {
+                    momento.setClima(clima);
+                    atualizarTextoClima();
+                } else {
+                    txtClima.setText("⛅ Não foi possível buscar o clima agora. "
+                            + "Verifique a internet e toque em \"Atualizar localização\".");
+                }
+            });
+        }).start();
+    }
+
+    // =====================================================================
+    //  BÚSSOLA E GIROSCÓPIO (SensorManager)
+    // =====================================================================
+
+    /** Calcula a correção entre o norte magnético (sensor) e o verdadeiro, para o local do momento. */
+    private void atualizarDeclinacao() {
+        if (momento.getLatitude() != null && momento.getLongitude() != null) {
+            declinacao = new GeomagneticField(momento.getLatitude().floatValue(),
+                    momento.getLongitude().floatValue(), 0f, System.currentTimeMillis())
+                    .getDeclination();
+        } else {
+            declinacao = 0f;   // sem GPS ainda: usa o norte magnético mesmo
+        }
+    }
+
+    private float azimuteVerdadeiro() {
+        return (azimuteMagnetico + declinacao + 360f) % 360f;
+    }
+
+    /** Botão "Registrar direção atual": guarda os graus e o ponto cardeal no momento. */
+    private void registrarDirecao() {
+        if (!temAzimute) {
+            Toast.makeText(this, sensorRotacao == null
+                            ? "Este aparelho não tem sensor de bússola."
+                            : "Aguarde a leitura do sensor e tente de novo.",
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+        float graus = azimuteVerdadeiro();
+        momento.setDirecaoGraus(graus);
+        momento.setDirecaoCardeal(Util.cardeal(graus));
+        atualizarTextoDirecao();
+    }
+
+    private void atualizarTextoDirecao() {
+        if (momento.getDirecaoGraus() != null) {
+            txtDirecaoSalva.setText(String.format(Locale.getDefault(), "Direção registrada: %.0f° (%s)",
+                    momento.getDirecaoGraus(), momento.getDirecaoCardeal()));
+        } else {
+            txtDirecaoSalva.setText("Nenhuma direção registrada.");
         }
     }
 
@@ -653,10 +829,27 @@ public class MomentoFormActivity extends AppCompatActivity implements LocationLi
         }
     }
 
-    /** Ao sair da tela, para tudo o que usa hardware (GPS, microfone, alto-falante). */
+    /** Ao voltar para a tela, liga os sensores de direção. */
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (sensorRotacao != null) {
+            sensorManager.registerListener(ouvinteSensores, sensorRotacao, SensorManager.SENSOR_DELAY_UI);
+        } else {
+            txtDirecaoAgora.setText("Este aparelho não tem sensor de bússola.");
+        }
+        if (sensorGiroscopio != null) {
+            sensorManager.registerListener(ouvinteSensores, sensorGiroscopio, SensorManager.SENSOR_DELAY_UI);
+        } else {
+            txtGiroscopio.setText("Giroscópio indisponível neste aparelho.");
+        }
+    }
+
+    /** Ao sair da tela, para tudo o que usa hardware (GPS, sensores, microfone, alto-falante). */
     @Override
     protected void onPause() {
         super.onPause();
+        sensorManager.unregisterListener(ouvinteSensores);
         pararLocalizacao();
         pararGravacao();
         pararReproducao();

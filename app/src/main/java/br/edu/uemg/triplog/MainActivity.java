@@ -17,6 +17,7 @@ import android.widget.Toast;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 
+import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 
 import java.util.List;
@@ -50,6 +51,17 @@ public class MainActivity extends AppCompatActivity {
         setContentView(R.layout.activity_main);
 
         dao = new TripLogDAO(this);
+
+        // Menu da barra azul: escolher a unidade de temperatura (SharedPreferences)
+        MaterialToolbar toolbar = findViewById(R.id.toolbar);
+        toolbar.inflateMenu(R.menu.menu_main);
+        toolbar.setOnMenuItemClickListener(item -> {
+            if (item.getItemId() == R.id.action_unidade) {
+                escolherUnidadeTemperatura();
+                return true;
+            }
+            return false;
+        });
 
         // Liga os componentes do XML às variáveis Java
         listaViagens = findViewById(R.id.listaViagens);
@@ -87,6 +99,21 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void afterTextChanged(Editable s) { }
         });
+    }
+
+    /** Janela para escolher °C ou °F; a escolha fica salva em SharedPreferences. */
+    private void escolherUnidadeTemperatura() {
+        String[] opcoes = {"Celsius (°C)", "Fahrenheit (°F)"};
+        int marcada = "F".equals(Util.getUnidadeTemp(this)) ? 1 : 0;
+        new AlertDialog.Builder(this)
+                .setTitle("Unidade de temperatura")
+                .setSingleChoiceItems(opcoes, marcada, (dialog, which) -> {
+                    Util.setUnidadeTemp(this, which == 1 ? "F" : "C");
+                    Toast.makeText(this, "Unidade salva: " + opcoes[which], Toast.LENGTH_SHORT).show();
+                    dialog.dismiss();
+                })
+                .setNegativeButton("Fechar", null)
+                .show();
     }
 
     /** onResume roda sempre que a tela volta ao topo (ex.: depois de salvar uma viagem). */

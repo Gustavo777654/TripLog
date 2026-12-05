@@ -101,6 +101,17 @@
                         android:textColor="@color/texto_principal"
                         android:textSize="14sp" />
 
+                    <!-- Clima do local (Open-Meteo), buscado sozinho depois do GPS -->
+                    <TextView
+                        android:id="@+id/txtClima"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:textColor="@color/azul"
+                        android:textSize="14sp"
+                        android:textStyle="bold"
+                        android:visibility="gone" />
+
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnLocalizar"
                         style="@style/Widget.Material3.Button.OutlinedButton"
@@ -231,7 +242,78 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- A etapa da bússola/giroscópio entra aqui, antes do botão Salvar -->
+            <!-- ===== Cartão: Direção (bússola + giroscópio) ===== -->
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                app:cardBackgroundColor="@color/branco"
+                app:cardCornerRadius="14dp"
+                app:cardElevation="2dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Direção (bússola e giroscópio)"
+                        android:textColor="@color/azul"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/txtDirecaoAgora"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="Procurando sensor de bússola..."
+                        android:textColor="@color/texto_principal"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/txtGiroscopio"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="Giroscópio: aguardando..."
+                        android:textColor="@color/texto_secundario"
+                        android:textSize="13sp" />
+
+                    <!-- Indicador de rotação: enche conforme o celular gira (lido do giroscópio) -->
+                    <ProgressBar
+                        android:id="@+id/progressGiro"
+                        style="?android:attr/progressBarStyleHorizontal"
+                        android:layout_width="match_parent"
+                        android:layout_height="10dp"
+                        android:layout_marginTop="6dp"
+                        android:max="100"
+                        android:progress="0"
+                        android:progressTint="@color/laranja" />
+
+                    <TextView
+                        android:id="@+id/txtDirecaoSalva"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:textColor="@color/laranja_escuro"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnDirecao"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="Registrar direção atual"
+                        app:icon="@drawable/ic_seta_bussola"
+                        app:iconTint="@color/laranja_escuro" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnSalvar"

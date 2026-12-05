@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Menu da tela de momentos: resumo do destino (Wikipédia) e calculadora de câmbio -->
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+    <item
+        android:id="@+id/action_destino"
+        android:icon="@drawable/ic_info"
+        android:title="Sobre o destino"
+        app:showAsAction="always" />
+    <item
+        android:id="@+id/action_cambio"
+        android:icon="@drawable/ic_money"
+        android:title="Calculadora de câmbio"
+        app:showAsAction="always" />
+</menu>
